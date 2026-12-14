@@ -43,4 +43,5 @@ REQUEST_MAX_RETRIES = 3  # 被擋時最多重試次數
 
 # 博客來的 Cloudflare 會對 GitHub Actions runner IP 直接判定為機器人（IP 信譽層），
 # 連 curl_cffi 模擬瀏覽器 TLS 指紋都繞不過，改走 Firecrawl 的代理服務抓取。
-FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
+# 2026-12 起 v1 端點回 410 Gone，改用 v2（回傳格式同樣是 success＋data.rawHtml）。
+FIRECRAWL_API_URL = "https://api.firecrawl.dev/v2/scrape"
