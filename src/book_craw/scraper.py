@@ -83,7 +83,8 @@ def fetch_page(url: str) -> str:
                 raise
             # 指數退避：10s, 20s, 40s...
             wait = 10 * (2 ** (attempt - 1))
-            log.warning("請求失敗 (%s)，%d 秒後重試 (%d/%d): %s",
+            # 錯誤碼來自 Firecrawl API（代理層），不是博客來本身；網址是要抓的目標頁
+            log.warning("Firecrawl 請求失敗 (%s)，%d 秒後重試 (%d/%d)，目標頁: %s",
                         e, wait, attempt, REQUEST_MAX_RETRIES, url)
             time.sleep(wait)
     return ""  # unreachable
@@ -392,24 +393,29 @@ def scrape_all(
     include_extra: bool = True,
     recent_days: int = 7,
     failed: list[str] | None = None,
+    errors: list[str] | None = None,
 ) -> dict[str, list[Book]]:
     """Scrape all (or selected) categories, extra sources, and pre-orders.
 
-    抓取時發生例外的分類名稱會附加到 `failed`（供健康檢查用）。
+    抓取時發生例外的分類名稱會附加到 `failed`（供健康檢查用），
+    例外訊息附加到 `errors`（告警信用，看得出是哪一層壞）。
     """
     codes = categories or list(CATEGORIES.keys())
     result: dict[str, list[Book]] = {}
     if failed is None:
         failed = []
+    if errors is None:
+        errors = []
 
     for code in codes:
         name = CATEGORIES.get(code, code)
         try:
             result[name] = scrape_category(code, recent_days=recent_days)
-        except Exception:
+        except Exception as e:
             log.exception("Failed to scrape category %s (%s)", code, name)
             result[name] = []
             failed.append(name)
+            errors.append(f"{name}：{type(e).__name__}: {e}")
         _random_delay()
 
     if include_extra:
@@ -418,10 +424,11 @@ def scrape_all(
     if include_preorders:
         try:
             result["預購書"] = scrape_preorders()
-        except Exception:
+        except Exception as e:
             log.exception("Failed to scrape pre-orders")
             result["預購書"] = []
             failed.append("預購書")
+            errors.append(f"預購書：{type(e).__name__}: {e}")
 
     total = sum(len(v) for v in result.values())
     log.info("Total: %d books across %d categories", total, len(result))

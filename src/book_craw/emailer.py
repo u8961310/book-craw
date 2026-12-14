@@ -109,11 +109,11 @@ def build_html(books_by_category: dict[str, list[Book]], warnings: list[str] | N
     return "\n".join(parts)
 
 
-def send_email(html: str, subject: str = "博客來新書通知") -> None:
-    """Send HTML email via Gmail SMTP."""
+def send_email(html: str, subject: str = "博客來新書通知", to: str | None = None) -> None:
+    """Send HTML email via Gmail SMTP；to 不給就寄 EMAIL_TO。"""
     gmail_user = os.environ["GMAIL_USER"]
     gmail_pass = os.environ["GMAIL_APP_PASSWORD"]
-    email_to = os.environ["EMAIL_TO"]
+    email_to = to or os.environ["EMAIL_TO"]
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -126,3 +126,22 @@ def send_email(html: str, subject: str = "博客來新書通知") -> None:
         server.login(gmail_user, gmail_pass)
         server.sendmail(gmail_user, email_to.split(","), msg.as_string())
     log.info("Email sent successfully.")
+
+
+def send_alert(reason: str) -> None:
+    """爬蟲壞掉時寄告警信給維護者（ALERT_EMAIL_TO，預設 GMAIL_USER），不寄給書單收件人。"""
+    to = os.environ.get("ALERT_EMAIL_TO") or os.environ["GMAIL_USER"]
+    run_url = ""
+    if os.environ.get("GITHUB_RUN_ID"):
+        run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+                   f"{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+    link = f"<p><a href='{html.escape(run_url)}'>查看這次執行的 log</a></p>" if run_url else ""
+    body = (
+        "<html><body style='font-family:sans-serif;color:#2b2118;'>"
+        "<h2 style='color:#a8201a;'>🚨 博客來爬蟲壞了，本期書單沒有寄出</h2>"
+        f"<p><b>原因：</b>{html.escape(reason)}</p>{link}"
+        "<p style='color:#5c4a3a;font-size:13px;'>先看 log 裡 fetch_page 打的是哪個網址："
+        "Firecrawl API 出錯（例如 410／402）是代理層問題，books.com.tw 出錯才是博客來改版或擋爬。</p>"
+        "</body></html>"
+    )
+    send_email(body, subject=f"🚨 博客來爬蟲失敗 - {date.today().isoformat()}", to=to)

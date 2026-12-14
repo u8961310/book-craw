@@ -47,6 +47,8 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          # 選填：爬蟲壞掉時的告警收件人，沒設就寄 GMAIL_USER
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
         run: uv run python -m book_craw --pages ./gh-pages-dir
 

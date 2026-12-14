@@ -11,7 +11,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from book_craw.config import CATEGORIES, DEDUP_CATEGORIES, MIN_COVER_RATIO
-from book_craw.emailer import build_html, send_email
+from book_craw.emailer import build_html, send_alert, send_email
 from book_craw.pages import (
     generate_index_page,
     generate_stats_page,
@@ -107,11 +107,13 @@ def main(argv: list[str] | None = None) -> None:
 
     log.info("Starting book-craw ...")
     failed: list[str] = []
+    errors: list[str] = []
     books_by_category = scrape_all(
         categories=args.category,
         include_preorders=not args.no_preorders,
         include_extra=not args.no_extra,
         failed=failed,
+        errors=errors,
     )
 
     try:
@@ -119,6 +121,14 @@ def main(argv: list[str] | None = None) -> None:
     except HealthCheckError as e:
         log.error("Health check failed: %s", e)
         print(f"::error::{e}")
+        if not args.dry_run:
+            # 同樣的錯誤通常每個分類都一樣，去重後列前 3 種
+            uniq = list(dict.fromkeys(err.split("：", 1)[-1] for err in errors))[:3]
+            reason = str(e) + ("；錯誤訊息：" + " ／ ".join(uniq) if uniq else "")
+            try:
+                send_alert(reason)
+            except Exception:
+                log.exception("告警信寄送失敗")
         sys.exit(1)
     for w in warnings:
         log.warning("Health check: %s", w)
